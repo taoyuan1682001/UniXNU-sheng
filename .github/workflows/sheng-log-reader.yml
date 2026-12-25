@@ -1,0 +1,57 @@
+name: sheng-log-reader
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld zstd curl xz-utils binutils python3
+      - name: Download official reader inputs
+        run: |
+          mkdir -p reader out
+          curl -fL --retry 3 -o reader/boot_sheng_singleboot.img https://github.com/ianchb/sm8550-mainline/releases/download/7.3.4/boot_sheng_singleboot.img
+          curl -fL --retry 3 -o reader/linux-xiaomi-sheng.deb https://github.com/ianchb/sm8550-mainline/releases/download/7.3.4/linux-xiaomi-sheng.deb
+          curl -fL --retry 3 -o reader/busybox https://busybox.net/downloads/binaries/1.35.0-aarch64-linux-musl/busybox
+          test "$(stat -c %s reader/boot_sheng_singleboot.img)" = 16904192
+          test "$(stat -c %s reader/linux-xiaomi-sheng.deb)" = 274477340
+          chmod +x reader/busybox
+      - name: Extract reboot module
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, tarfile
+          root = pathlib.Path('reader')
+          proc = subprocess.Popen(['ar', '-p', str(root / 'linux-xiaomi-sheng.deb'), 'data.tar.xz'], stdout=subprocess.PIPE)
+          found = False
+          with tarfile.open(fileobj=proc.stdout, mode='r|xz') as archive:
+              for entry in archive:
+                  name = entry.name.removeprefix('./')
+                  if name.endswith('/nvmem-reboot-mode.ko.zst') or name.endswith('/nvmem-reboot-mode.ko'):
+                      target = root / pathlib.Path(name).name
+                      with archive.extractfile(entry) as source, target.open('wb') as output:
+                          output.write(source.read())
+                      found = True
+                      break
+          if proc.wait() or not found:
+              raise SystemExit('nvmem-reboot-mode module not found')
+          PY
+          if test -f reader/nvmem-reboot-mode.ko.zst; then zstd -q -d -f reader/nvmem-reboot-mode.ko.zst; fi
+          test -s reader/nvmem-reboot-mode.ko
+      - name: Build official UniXNU log reader
+        run: |
+          clang --target=aarch64-linux-gnu -nostdlib -static -fno-exceptions -fno-rtti -fno-stack-protector -fuse-ld=lld -Wl,-e,start -O2 package/linux-log/rebootbl.cpp -o reader/rebootbl
+          python3 package/linux-log/build-linux-log-boot.py --boot reader/boot_sheng_singleboot.img --busybox reader/busybox --rebootbl reader/rebootbl --module reader/nvmem-reboot-mode.ko --out out/sheng-linux-log-v0.img --header-version 0 --os-version 0x220001a8 --append panic=5 --append qcom_scm.download_mode=off
+          sha256sum out/sheng-linux-log-v0.img | tee out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sheng-linux-log-reader
+          path: out/*
+          retention-days: 7
