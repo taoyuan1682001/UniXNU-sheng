@@ -37,12 +37,11 @@ jobs:
           with tarfile.open(fileobj=proc.stdout, mode='r|xz') as archive:
               for entry in archive:
                   name = entry.name.removeprefix('./')
-                  if name.endswith('/nvmem-reboot-mode.ko.zst') or name.endswith('/nvmem-reboot-mode.ko'):
+                  if not found and (name.endswith('/nvmem-reboot-mode.ko.zst') or name.endswith('/nvmem-reboot-mode.ko')):
                       target = root / pathlib.Path(name).name
                       with archive.extractfile(entry) as source, target.open('wb') as output:
                           output.write(source.read())
                       found = True
-                      break
           if proc.wait() or not found:
               raise SystemExit('nvmem-reboot-mode module not found')
           PY
