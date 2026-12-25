@@ -20,9 +20,12 @@ jobs:
           mkdir -p reader out
           curl -fL --retry 3 -o reader/boot_sheng_singleboot.img https://github.com/ianchb/sm8550-mainline/releases/download/7.3.4/boot_sheng_singleboot.img
           curl -fL --retry 3 -o reader/linux-xiaomi-sheng.deb https://github.com/ianchb/sm8550-mainline/releases/download/7.3.4/linux-xiaomi-sheng.deb
-          curl -fL --retry 3 -o reader/busybox https://busybox.net/downloads/binaries/1.35.0-aarch64-linux-musl/busybox
+          curl -fL --retry 3 -o reader/busybox-static.deb https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.35.0-4+deb12u1+b1_arm64.deb
+          echo "732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5  reader/busybox-static.deb" | sha256sum -c -
+          ar p reader/busybox-static.deb data.tar.xz | tar -xJOf - ./bin/busybox > reader/busybox
           test "$(stat -c %s reader/boot_sheng_singleboot.img)" = 16904192
           test "$(stat -c %s reader/linux-xiaomi-sheng.deb)" = 274477340
+          test "$(stat -c %s reader/busybox)" -gt 1000000
           chmod +x reader/busybox
       - name: Extract reboot module
         run: |
