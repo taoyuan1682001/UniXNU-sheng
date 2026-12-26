@@ -207,6 +207,21 @@ jobs:
           echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+      - name: select official AppleKeyStoreState login fix
+        # UniXNU/AppleKeyStoreState PR #10 (92c5580): login passcode and backoff fixes.
+        run: |
+          python3 - <<'PYFIX'
+          from pathlib import Path
+          import re
+          path = Path('UniXNU/components.toml')
+          text = path.read_text()
+          pattern = r'(\[\[component\]\]\nid = "AppleKeyStoreState"[\s\S]*?^revision = ")[0-9a-f]{40}(")'
+          text, count = re.subn(pattern, r'\g<1>92c5580977106e923b4ba6cf4b9c48564b2f57b7\2', text, count=1, flags=re.M)
+          if count != 1:
+              raise SystemExit('Could not select the AppleKeyStoreState component uniquely')
+          path.write_text(text)
+          print('AppleKeyStoreState: 92c5580977106e923b4ba6cf4b9c48564b2f57b7 (official PR #10)')
+          PYFIX
 
       - name: tools
         run: |
